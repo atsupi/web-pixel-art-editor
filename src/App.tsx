@@ -26,12 +26,8 @@ export function App() {
   const [encoding, setEncoding] = useState<EncodingFormat>('hex');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // 表示用の盤面（ドラッグ中は仮盤面、通常時は履歴の現在盤面）
   const displayPixels = draftPixels ?? pixels;
 
-  /**
-   * 描画ストロークの開始（MouseDown）
-   */
   const startStroke = (index: number) => {
     isDrawingRef.current = true;
     const next = [...pixels];
@@ -40,10 +36,6 @@ export function App() {
     setDraftPixels(next);
   };
 
-  /**
-   * ドラッグ中の連続描画（MouseEnter）
-   * 履歴スタックは更新せず、仮盤面のみ高速に更新する
-   */
   const continueStroke = (index: number) => {
     if (!isDrawingRef.current || !draftPixelsRef.current) return;
     if (draftPixelsRef.current[index] === selectedColor) return;
@@ -54,9 +46,6 @@ export function App() {
     setDraftPixels(next);
   };
 
-  /**
-   * 描画ストロークの終了と履歴への確定（MouseUp）
-   */
   const finishStroke = useCallback(() => {
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
@@ -66,18 +55,66 @@ export function App() {
     setDraftPixels(null);
 
     if (finalDraft) {
-      // 開始前と差分がある場合のみ履歴スタックに積まれる
       commit(finalDraft);
     }
   }, [commit]);
 
-  // キャンバス外でマウスを離した際も確実にストロークを確定させる
   useEffect(() => {
     window.addEventListener('mouseup', finishStroke);
     return () => {
       window.removeEventListener('mouseup', finishStroke);
     };
   }, [finishStroke]);
+
+  // Phase 3: キーボードショートカット (Ctrl+Z / Cmd+Z / Ctrl+Y / Ctrl+Shift+Z)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Name / Comment などのテキスト入力中はブラウザ標準のテキストUndo/Redoを優先する
+      const activeTag = document.activeElement?.tagName.toLowerCase();
+      if (
+        activeTag === 'input' ||
+        activeTag === 'textarea' ||
+        (document.activeElement as HTMLElement)?.isContentEditable
+      ) {
+        // ただしラジオボタンやカラーピッカー等（テキスト入力以外）の場合はキャンバスUndoを許可
+        if (activeTag === 'input') {
+          const inputType = (document.activeElement as HTMLInputElement).type;
+          if (['text', 'search', 'url', 'email', 'password', 'number'].includes(inputType)) {
+            return;
+          }
+        } else {
+          return;
+        }
+      }
+
+      const isMod = e.ctrlKey || e.metaKey;
+      if (!isMod) return;
+
+      const key = e.key.toLowerCase();
+
+      // Redo: Ctrl+Y または Ctrl+Shift+Z / Cmd+Shift+Z
+      if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        if (canRedo && !isDrawingRef.current) {
+          e.preventDefault();
+          redo();
+        }
+        return;
+      }
+
+      // Undo: Ctrl+Z / Cmd+Z (Shiftなし)
+      if (key === 'z' && !e.shiftKey) {
+        if (canUndo && !isDrawingRef.current) {
+          e.preventDefault();
+          undo();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [canUndo, canRedo, undo, redo]);
 
   const handlePaletteColorChange = (index: number, newHex: string) => {
     setPalette((prev) => {
@@ -125,7 +162,6 @@ export function App() {
         setComment(parsed.comment || '');
         setPalette(parsed.palette);
         setEncoding(parsed.encoding);
-        // Import前の盤面もUndoで戻せるように commit を使用
         commit(decodedPixels);
       } catch (err) {
         console.error('JSONの読み込みエラー:', err);
@@ -212,8 +248,9 @@ export function App() {
 
           {/* メタデータ入力 */}
           <div>
-            <label style={{ display: 'block', fontWeight: 'bold' }}>Name</label>
+            <label htmlFor="sprite-name" style={{ display: 'block', fontWeight: 'bold' }}>Name</label>
             <input
+              id="sprite-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -222,8 +259,9 @@ export function App() {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontWeight: 'bold' }}>Comment</label>
+            <label htmlFor="sprite-comment" style={{ display: 'block', fontWeight: 'bold' }}>Comment</label>
             <textarea
+              id="sprite-comment"
               rows={2}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
@@ -256,23 +294,25 @@ export function App() {
             </label>
           </div>
 
-          {/* 履歴操作（Phase 2: ボタン配置、Phase 3 でショートカット追加） */}
+          {/* 履歴操作ボタン（ショートカット表記付き） */}
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
               onClick={undo}
               disabled={!canUndo}
+              title="Undo (Ctrl+Z)"
               style={{ padding: '6px 12px', flex: 1 }}
             >
-              Undo
+              Undo (Ctrl+Z)
             </button>
             <button
               type="button"
               onClick={redo}
               disabled={!canRedo}
+              title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
               style={{ padding: '6px 12px', flex: 1 }}
             >
-              Redo
+              Redo (Ctrl+Y)
             </button>
           </div>
 
