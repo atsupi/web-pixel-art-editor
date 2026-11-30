@@ -2,12 +2,12 @@ import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from app.config import settings
+from app.config import get_settings
 from app.schemas import PixelArtData, StoredExample
 
 
 class LocalJsonStorage:
-    def __init__(self, file_path: Path = settings.storage_file, max_items: int = settings.max_stored_examples):
+    def __init__(self, file_path: Path = get_settings().storage_file, max_items: int = get_settings().max_stored_examples):
         self.file_path = file_path
         self.max_items = max_items
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
