@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from openai import AsyncOpenAI
 
-from app.config import settings
+from app.config import get_settings
 from app.schemas import (
     GenerateRequest,
     GeneratedPixelArt,
@@ -16,13 +16,13 @@ app = FastAPI(title="Pixel Art Few-Shot Generator API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.allowed_origins,
+    allow_origins=get_settings().allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-client = AsyncOpenAI(api_key=settings.openai_api_key)
+client = AsyncOpenAI(api_key=get_settings().openai_api_key)
 
 
 @app.get("/health")
@@ -43,7 +43,7 @@ async def generate_pixel_art(req: GenerateRequest) -> PixelArtData:
 
     try:
         completion = await client.beta.chat.completions.parse(
-            model=settings.openai_model,
+            model=get_settings().openai_model,
             messages=messages,
             response_format=GeneratedPixelArt,
         )
