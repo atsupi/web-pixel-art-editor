@@ -2,6 +2,7 @@
 
 PoC project to develop Web based Pixel Art Editor
 
+- [Pixel Art Editor with React & TypeScript: Architecture and Testing](https://zenn.dev/atsupi/articles/bc72aaa4efcbb2)
 
 
 ## ✨ Features
