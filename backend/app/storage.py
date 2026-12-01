@@ -15,6 +15,11 @@ class LocalJsonStorage:
     def list_all(self) -> list[StoredExample]:
         if not self.file_path.exists():
             return []
+
+        content = self.file_path.read_text(encoding="utf-8").strip()
+        if not content:
+            return []
+        
         raw = json.loads(self.file_path.read_text(encoding="utf-8"))
         return [StoredExample(**item) for item in raw]
 
