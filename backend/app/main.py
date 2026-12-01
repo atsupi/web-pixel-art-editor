@@ -30,10 +30,9 @@ async def health_check() -> dict[str, str]:
     """ECS Fargate ALB ヘルスチェック用"""
     return {"status": "ok"}
 
-
 @app.post("/api/generate", response_model=PixelArtData)
 async def generate_pixel_art(req: GenerateRequest) -> PixelArtData:
-    """Few-shotを注入して gpt-6-luna で32x32ピクセルアートを生成する"""
+    """Few-shotを注入してピクセルアートを生成する"""
     examples = storage.list_all()
     messages = build_generation_messages(
         prompt=req.prompt,
@@ -63,7 +62,6 @@ async def generate_pixel_art(req: GenerateRequest) -> PixelArtData:
         encoding="base64",
         data=parsed.data,
     )
-
 
 @app.get("/api/examples", response_model=list[StoredExample])
 async def list_examples() -> list[StoredExample]:
