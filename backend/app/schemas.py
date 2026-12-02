@@ -1,6 +1,6 @@
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
-
+import base64
 
 class PixelArtData(BaseModel):
     """フロントエンドの src/utils/encoder.ts の PixelArtData と完全互換"""
@@ -19,6 +19,15 @@ class PixelArtData(BaseModel):
             if not color.startswith("#") or len(color) != 7:
                 raise ValueError(f"Invalid HEX color: {color}")
         return [c.upper() for c in v]
+
+    @field_validator("data")
+    @classmethod
+    def validate_pixel_data_length(cls, v: str, info) -> str:
+        if info.data.get("encoding") == "base64":
+            raw = base64.b64decode(v)
+            if len(raw) != 512:
+                raise ValueError(f"Base64 decoded length must be 512 bytes, got {len(raw)}")
+        return v
 
 
 class StoredExample(PixelArtData):

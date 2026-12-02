@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from openai import AsyncOpenAI
+import base64
 
 from app.config import get_settings
 from app.schemas import (
@@ -24,6 +25,17 @@ app.add_middleware(
 
 client = AsyncOpenAI(api_key=get_settings().openai_api_key)
 
+def normalize_base64_pixels(b64_str: str) -> str:
+    # 空白や改行を除去し、パディング不足も補ってデコード
+    cleaned = "".join(b64_str.split())
+    pad = (-len(cleaned)) % 4
+    try:
+        raw = base64.b64decode(cleaned + ("=" * pad))
+    except Exception:
+        raw = b""
+    # 32x32ピクセル = 512バイトに厳密に揃える（超過分はカット、不足分は0埋め）
+    fixed = raw[:512].ljust(512, b"\x00")
+    return base64.b64encode(fixed).decode("ascii")
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:
@@ -60,7 +72,7 @@ async def generate_pixel_art(req: GenerateRequest) -> PixelArtData:
         height=32,
         palette=[c.upper() for c in parsed.palette],
         encoding="base64",
-        data=parsed.data,
+        data=normalize_base64_pixels(parsed.data),
     )
 
 @app.get("/api/examples", response_model=list[StoredExample])
