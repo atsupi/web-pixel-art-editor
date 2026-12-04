@@ -78,13 +78,13 @@ describe('Pixel Art Editor UI & Shortcuts', () => {
     expect(p4).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
 
     // Name 欄にフォーカスを当てて Ctrl+Z を押してもキャンバスは巻き戻らない
-    const nameInput = screen.getByLabelText('Name');
+    const nameInput = screen.getByLabelText(/^Name/i);
     nameInput.focus();
     fireEvent.keyDown(nameInput, { key: 'z', ctrlKey: true });
     expect(p4).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
 
     // Comment 欄にフォーカスを当てた場合も同様
-    const commentTextarea = screen.getByLabelText('Comment');
+    const commentTextarea = screen.getByLabelText(/^Comment/i);
     commentTextarea.focus();
     fireEvent.keyDown(commentTextarea, { key: 'z', ctrlKey: true });
     expect(p4).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
