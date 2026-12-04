@@ -1,3 +1,4 @@
+# backend/app/selector.py
 import json
 import re
 from app.schemas import StoredExample
@@ -43,9 +44,17 @@ def select_few_shots(prompt: str, examples: list[StoredExample], limit: int) -> 
     return [item[2] for item in scored[:limit]]
 
 
-def build_generation_messages(prompt: str, examples: list[StoredExample], limit: int) -> list[dict[str, str]]:
+def build_generation_input(prompt: str, examples: list[StoredExample], limit: int) -> list[dict]:
+    """
+    gpt-6-luna (Responses API) 向けの input 配列を構築する
+    """
     selected = select_few_shots(prompt, examples, limit)
-    messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    items: list[dict] = [
+        {
+            "role": "system",
+            "content": [{"type": "input_text", "text": SYSTEM_PROMPT}],
+        }
+    ]
 
     for ex in selected:
         user_msg = f"お題: {ex.name}"
@@ -60,8 +69,17 @@ def build_generation_messages(prompt: str, examples: list[StoredExample], limit:
             },
             ensure_ascii=False,
         )
-        messages.append({"role": "user", "content": user_msg})
-        messages.append({"role": "assistant", "content": assistant_msg})
+        items.append({
+            "role": "user",
+            "content": [{"type": "input_text", "text": user_msg}],
+        })
+        items.append({
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": assistant_msg}],
+        })
 
-    messages.append({"role": "user", "content": f"お題: {prompt}"})
-    return messages
+    items.append({
+        "role": "user",
+        "content": [{"type": "input_text", "text": f"お題: {prompt}"}],
+    })
+    return items

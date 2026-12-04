@@ -52,5 +52,7 @@ class GeneratedPixelArt(BaseModel):
     )
     data: str = Field(
         ...,
+        min_length=684,
+        max_length=684,
         description="32x32(1024ピクセル)の各パレットインデックス(0-15)を4bitずつパックしBase64エンコードした684文字の文字列",
     )
