@@ -43,20 +43,35 @@ export function App() {
 
   const displayPixels = draftPixels ?? pixels;
 
-  // 初回マウント時に登録済みFew-Shot一覧を取得
-  const loadExamples = useCallback(async () => {
+  // 初回マウント時の Few-Shot 一覧取得
+  useEffect(() => {
+    let isCancelled = false;
+
+    fetchExamples()
+      .then((list) => {
+        if (!isCancelled) {
+          setExamples(list);
+        }
+      })
+      .catch(() => {
+        // バックエンド未起動時もローカルエディタ単体で動作するよう無視
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  // 登録後の再取得用ヘルパー（イベントハンドラから呼び出し）
+  const reloadExamples = useCallback(async () => {
     try {
       const list = await fetchExamples();
       setExamples(list);
     } catch {
-      // バックエンド未起動時もローカルエディタ単体で動作するようエラーは握りつぶす
+      // 無視
     }
   }, []);
-
-  useEffect(() => {
-    loadExamples();
-  }, [loadExamples]);
-
+  
   const startStroke = (index: number) => {
     isDrawingRef.current = true;
     const next = [...pixels];
@@ -172,7 +187,7 @@ export function App() {
         data: encodePixels(pixels, 'base64'),
       };
       await saveExample(payload);
-      await loadExamples();
+      await reloadExamples();
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Few-Shot登録に失敗しました');
     } finally {
