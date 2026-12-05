@@ -2,6 +2,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 import base64
 
+
 class PixelArtData(BaseModel):
     """フロントエンドの src/utils/encoder.ts の PixelArtData と完全互換"""
     name: str = Field(..., min_length=1, max_length=100)
@@ -31,7 +32,6 @@ class PixelArtData(BaseModel):
 
 
 class StoredExample(PixelArtData):
-    """ストック保存用の拡張モデル（IDと作成日時を付与）"""
     id: str
     created_at: str
 
@@ -42,15 +42,17 @@ class GenerateRequest(BaseModel):
 
 
 class GeneratedPixelArt(BaseModel):
-    """gpt-6-luna の Structured Outputs で受け取る構造"""
-    name: str = Field(..., description="英語スネークケースの短いスプライト名 (例: fire_sword)")
+    """gpt-6-luna には空間構造が認識できる32行×32文字のHexグリッドを生成させる"""
+    name: str = Field(..., description="英語スネークケースの短いスプライト名 (例: blue_slime)")
     palette: list[str] = Field(
         ...,
         min_length=16,
         max_length=16,
-        description="16色のHEXカラーコード配列 (例: ['#000000', '#FFFFFF', ...])",
+        description="16色のHEXカラーコード配列。インデックス0は必ず背景色(#000000など)にすること",
     )
-    data: str = Field(
+    rows: list[str] = Field(
         ...,
-        description="32x32(1024ピクセル)の各パレットインデックス(0-15)を4bitずつパックしBase64エンコードした684文字の文字列",
+        min_length=32,
+        max_length=32,
+        description="32行分のピクセル行。各行は0-9およびa-f(パレットインデックス0〜15)からなるちょうど32文字の文字列",
     )
