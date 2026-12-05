@@ -28,16 +28,23 @@ client = OpenAI(
 def health():
     return {"status": "ok"}
 
-def normalize_base64_pixels(b64_str: str) -> str:
-    cleaned = "".join(b64_str.split())
-    pad = (-len(cleaned)) % 4
-    try:
-        raw = base64.b64decode(cleaned + ("=" * pad))
-    except Exception:
-        raw = b""
-    # 512バイトに切り詰め（不足時は0埋め）して再エンコード -> 必ず末尾 '=' 付きの684文字になる
-    fixed = raw[:512].ljust(512, b"\x00")
-    return base64.b64encode(fixed).decode("ascii")
+def rows_to_base64(rows: list[str]) -> str:
+    """32行×32文字のHexグリッドを4bitパックBase64(684文字)へエンコードする"""
+    normalized_rows: list[str] = []
+    for r in rows[:32]:
+        # 0-9, a-f 以外の文字が混入しても '0' にフォールバックし、ちょうど32文字に揃える
+        clean = "".join(ch.lower() if ch.lower() in "0123456789abcdef" else "0" for ch in r)
+        normalized_rows.append(clean[:32].ljust(32, "0"))
+    while len(normalized_rows) < 32:
+        normalized_rows.append("0" * 32)
+
+    flat = "".join(normalized_rows)  # 1024文字
+    buf = bytearray(512)
+    for i in range(512):
+        high = int(flat[i * 2], 16)
+        low = int(flat[i * 2 + 1], 16)
+        buf[i] = (high << 4) | low
+    return base64.b64encode(bytes(buf)).decode("ascii")
 
 @app.get("/api/examples", response_model=list[StoredExample])
 def get_examples():
@@ -84,5 +91,5 @@ def generate_pixel_art(req: GenerateRequest):
         height=32,
         palette=[c.upper() for c in parsed.palette],
         encoding="base64",
-        data=normalize_base64_pixels(parsed.data),
+        data=rows_to_base64(parsed.rows),
     )
