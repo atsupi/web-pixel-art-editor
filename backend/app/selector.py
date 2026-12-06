@@ -3,27 +3,86 @@ import json
 import re
 from app.schemas import StoredExample
 
-SYSTEM_PROMPT = """
-あなたは32x32ピクセル・16色パレットのドット絵を描く熟練ピクセルアーティストです。
-出力は必ず指定されたJSONスキーマに従ってください。
+# 視覚記号とパレットインデックス(0〜15)のマッピング
+SYMBOL_TO_IDX: dict[str, int] = {
+    ".": 0,  # 背景
+    "#": 1,  # 輪郭線
+    "M": 2,  # メイン色
+    "S": 3,  # 影色
+    "H": 4,  # ハイライト
+    "W": 5,  # 白（目・光沢）
+    "6": 6,
+    "7": 7,
+    "8": 8,
+    "9": 9,
+    "a": 10,
+    "b": 11,
+    "c": 12,
+    "d": 13,
+    "e": 14,
+    "f": 15,
+}
+IDX_TO_SYMBOL: list[str] = [".", "#", "M", "S", "H", "W", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
 
-【描画ルール（厳守）】
-1. palette: 16色のHEXカラーコード（#RRGGBB形式）。インデックス 0 は必ず背景色（キャンバス余白）として使ってください。
-2. rows: 上から下へ32行分の文字列配列。各行はちょうど32文字で、1文字が1ピクセルのパレットインデックス（0〜9, a〜f）を表します。
-3. キャンバス全体を1色で塗りつぶすことは絶対に禁止です。外周（上下左右の端2〜4ピクセル）は背景色(0)を残し、中央に輪郭線・ベース色・ハイライト・影・目などのパーツを描き分けてください。
-4. 過去の成功例が提示される場合は、そのドット配置・輪郭の取り方・陰影の付け方を強く参考にしてください。
+SYSTEM_PROMPT = """
+あなたは32x32ピクセルのドット絵を描くプロのピクセルアーティストです。
+必ず指定されたJSONスキーマに従って出力してください。
+
+【パレット役割の固定ルール】
+- index 0 ('.'): 背景色（必ず #000000）
+- index 1 ('#'): 濃い輪郭線（アウトライン）
+- index 2 ('M'): 対象のメインカラー
+- index 3 ('S'): 影・立体感を出す暗い色
+- index 4 ('H'): ハイライト（明るい色）
+- index 5 ('W'): 目の白目・強い光沢（#FFFFFF）
+- index 6〜15 ('6'〜'f'): 必要に応じて追加の装飾色
+
+【rows の記述ルール（厳守）】
+- 32行の配列を出力します。
+- 各行は **32個の記号を半角スペース1つで区切った文字列** にします（例: ". . . . # # # # . . . ."）。
+- キャラクターや生き物（スライム等）は左右対称を意識し、外側を必ず '#'（輪郭線）で1ピクセル囲んでください。
+- 目は左右対称の位置に 2x2 または 1x2 ピクセルで '#' と 'W' を使ってくっきり描いてください。
 """.strip()
 
 
-def base64_to_rows(b64_str: str) -> list[str]:
-    """保存済みの4bitパックBase64(512バイト)を32行×32文字のHex文字列リストに戻す"""
+def base64_to_symbol_rows(b64_str: str) -> list[str]:
+    """保存済みBase64をスペース区切りの視覚記号32行に変換する"""
     raw = base64.b64decode(b64_str)
-    nibbles: list[str] = []
+    indices: list[int] = []
     for byte in raw[:512]:
-        nibbles.append(f"{(byte >> 4) & 0x0F:x}")
-        nibbles.append(f"{byte & 0x0F:x}")
-    flat = "".join(nibbles).ljust(1024, "0")
-    return [flat[i * 32 : (i + 1) * 32] for i in range(32)]
+        indices.append((byte >> 4) & 0x0F)
+        indices.append(byte & 0x0F)
+    while len(indices) < 1024:
+        indices.append(0)
+
+    rows: list[str] = []
+    for y in range(32):
+        line_symbols = [IDX_TO_SYMBOL[indices[y * 32 + x]] for x in range(32)]
+        rows.append(" ".join(line_symbols))
+    return rows
+
+
+def symbol_rows_to_base64(rows: list[str]) -> str:
+    """LLMが出力した視覚記号32行を4bitパックBase64(684文字)へ変換する"""
+    flat_indices: list[int] = []
+    for y in range(32):
+        row_str = rows[y] if y < len(rows) else ""
+        # スペース区切りならsplit、万が一スペースなしで返ってきた場合は1文字ずつ分解
+        tokens = row_str.strip().split() if " " in row_str.strip() else list(row_str.strip())
+        row_indices: list[int] = []
+        for tok in tokens[:32]:
+            ch = tok[0] if tok else "."
+            row_indices.append(SYMBOL_TO_IDX.get(ch, SYMBOL_TO_IDX.get(ch.lower(), 0)))
+        while len(row_indices) < 32:
+            row_indices.append(0)
+        flat_indices.extend(row_indices)
+
+    buf = bytearray(512)
+    for i in range(512):
+        high = flat_indices[i * 2] & 0x0F
+        low = flat_indices[i * 2 + 1] & 0x0F
+        buf[i] = (high << 4) | low
+    return base64.b64encode(bytes(buf)).decode("ascii")
 
 
 def _tokenize(text: str) -> set[str]:
@@ -71,12 +130,12 @@ def build_generation_input(prompt: str, examples: list[StoredExample], limit: in
         if ex.comment:
             user_msg += f"\n成功のポイント: {ex.comment}"
 
-        # Few-ShotもBase64ではなく32行のHexグリッドに変換して渡す
         assistant_msg = json.dumps(
             {
                 "name": ex.name,
+                "design_plan": ex.comment or "左右対称のシルエットに輪郭線とハイライト・目を配置した32x32スプライト",
                 "palette": ex.palette,
-                "rows": base64_to_rows(ex.data),
+                "rows": base64_to_symbol_rows(ex.data),
             },
             ensure_ascii=False,
         )

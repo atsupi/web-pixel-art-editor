@@ -33,5 +33,5 @@ __pycache__/
 # Local sample files
 .sample/
 
-# 
+# examples database
 backend/data/examples.json
