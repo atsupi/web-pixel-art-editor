@@ -5,7 +5,7 @@ A 32×32 (1,024-pixel), 16-color pixel art editor with a **Few-shot & Human-in-t
 ## 📚 Technical Articles (Zenn - Japanese)
 
 - **Part 1 (Frontend Architecture, 4-bit Bit-Packing & Testing)**: [React+TSで学ぶドット絵エディタの設計とテスト](https://zenn.dev/atsupi/articles/bc72aaa4efcbb2)
-- **Part 2 (FastAPI + LLM Pipeline, Few-shot Retrieval & HiTL Loop)**: *Add Part 2 Zenn URL here*
+- **Part 2 (FastAPI + LLM Pipeline, Few-shot Retrieval & HiTL Loop)**: [FastAPI + GPT 6 Luna で作る Few-shot × HiTL 型 AIドット絵生成パイプラインの設計](https://zenn.dev/atsupi/articles/aee753f07fa484)
 
 ---
 
