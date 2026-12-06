@@ -29,3 +29,9 @@ __pycache__/
 
 # Environment variables
 .env
+
+# Local sample files
+.sample/
+
+# examples database
+backend/data/examples.json

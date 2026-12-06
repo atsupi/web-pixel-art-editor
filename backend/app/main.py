@@ -1,12 +1,12 @@
 # backend/app/main.py
+import base64
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 from app.config import get_settings
 from app.schemas import GenerateRequest, GeneratedPixelArt, PixelArtData, StoredExample
 from app.storage import storage
-from app.selector import build_generation_input
-import base64
+from app.selector import build_generation_input, symbol_rows_to_base64
 
 app = FastAPI(title="Pixel Art Few-Shot Generator API")
 
@@ -74,7 +74,7 @@ def generate_pixel_art(req: GenerateRequest):
             model=get_settings().openai_model,
             input=input_items,
             text_format=GeneratedPixelArt,
-            reasoning={"effort": "medium"},
+            reasoning={"effort": "high"},
             max_output_tokens=16384,
         )
     except Exception as e:
@@ -91,5 +91,5 @@ def generate_pixel_art(req: GenerateRequest):
         height=32,
         palette=[c.upper() for c in parsed.palette],
         encoding="base64",
-        data=rows_to_base64(parsed.rows),
+        data=symbol_rows_to_base64(parsed.rows),
     )
