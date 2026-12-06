@@ -1,88 +1,137 @@
-# Web Pixel Art Editor
+# 🎨 Web Pixel Art Editor
 
-PoC project to develop Web based Pixel Art Editor
+A 32×32 (1,024-pixel), 16-color pixel art editor with a **Few-shot & Human-in-the-Loop (HiTL) AI generation pipeline** powered by FastAPI and OpenAI Responses API (Structured Outputs).
 
-- [Pixel Art Editor with React & TypeScript: Architecture and Testing](https://zenn.dev/atsupi/articles/bc72aaa4efcbb2)
+## 📚 Technical Articles (Zenn - Japanese)
 
-
-## ✨ Features
-
-* **32x32 Pixel Canvas**: Intuitive click-and-drag drawing across a 1,024-pixel grid, with a single-click **Clear** action to reset the canvas.
-* **Customizable 16-Color Palette**: Select from 16 indexed colors and customize any palette slot in real time using native color pickers.
-* **Structured JSON Export & Import**: Save and reload artwork—including sprite name, comments, custom palette, and pixel data—as portable `.json` files.
-* **Dual Encoding Formats**: Choose between **Hex** (1,024 chars) for human-readable inspection or **Base64** (684 chars) for compact storage.
+- **Part 1 (Frontend Architecture, 4-bit Bit-Packing & Testing)**: [React+TSで学ぶドット絵エディタの設計とテスト](https://zenn.dev/atsupi/articles/bc72aaa4efcbb2)
+- **Part 2 (FastAPI + LLM Pipeline, Few-shot Retrieval & HiTL Loop)**: *Add Part 2 Zenn URL here*
 
 ---
 
-## 📦 JSON Data Format
+## ✨ Key Features
 
-Exported files follow a clean, self-contained JSON schema:
+- **32×32 Pixel Art Editor (React 19 + TypeScript + Vite)**
+  - Custom 16-color palette, pencil/fill/eyedropper tools, and keyboard shortcuts.
+  - Stroke-level Undo/Redo history (`Ctrl+Z` reverts AI-generated canvases as well).
+  - Compact JSON import/export using 4-bit bit-packing (2 pixels/byte = 512 bytes / 684-char Base64).
+- **Few-shot × HiTL AI Generation (FastAPI + Python)**
+  - **Schema Separation**: Uses 4-bit packed Base64 for storage/transfer and a 32×32 Hex grid (`rows`) for LLM spatial reasoning.
+  - **Dynamic Few-shot Retrieval**: Selects top matching examples from FIFO local storage (`data/examples.json`, max 100 items) via word + 2-character bigram scoring.
+  - **HiTL Feedback Loop**: Refine AI-generated sprites on the canvas and save them with comments to improve subsequent generations.
 
-```json
-{
-  "name": "untitled_sprite",
-  "comment": "Created with 32x32 Pixel Art Editor",
-  "width": 32,
-  "height": 32,
-  "palette": ["#000000", "#FFFFFF", "... (16 hex colors)"],
-  "encoding": "base64",
-  "data": "..."
-}
+---
+
+## 🏗 Architecture
+
+```mermaid
+flowchart TD
+    subgraph Frontend ["Frontend (React 19 + TypeScript + Vite)"]
+        UI["Editor UI (src/App.tsx)"]
+        History["Undo/Redo History (usePixelHistory.ts)"]
+        Thumb["Canvas Thumbnail (PixelThumbnail.tsx)"]
+        ApiClient["API Client (pixelArtApi.ts)"]
+        UI --> History
+        UI --> Thumb
+        UI --> ApiClient
+    end
+
+    subgraph Backend ["Backend (FastAPI + Python)"]
+        Router["API Router (backend/app/main.py)"]
+        Selector["Few-shot Selector & Hex Converter (selector.py)"]
+        Storage["FIFO Local Storage (storage.py)"]
+        JsonFile[("data/examples.json")]
+        Router --> Selector
+        Router --> Storage
+        Selector --> Storage
+        Storage --> JsonFile
+    end
+
+    subgraph External ["External LLM API"]
+        OpenAI["OpenAI Responses API (Structured Outputs)"]
+    end
+
+    ApiClient -- "1. POST /api/generate" --> Router
+    Selector -- "2. Retrieve & convert to Hex grid" --> Router
+    Router -- "3. client.responses.parse" --> OpenAI
+    OpenAI -- "4. GeneratedPixelArt (32x32 Hex)" --> Router
+    Router -- "5. Normalize to 4-bit Base64" --> ApiClient
+    UI -- "6. Manual refinement & comment" --> UI
+    ApiClient -- "7. POST /api/examples" --> Router
 ```
+
+---
 
 ## 🛠 Tech Stack
 
-Designed with a type-safe, modern frontend architecture to prioritize maintainability and Developer Experience (DX).
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 19, TypeScript, Vite 8, HTML5 Canvas, Vitest, React Testing Library |
+| **Backend** | Python 3.15+, FastAPI, Uvicorn, Pydantic v2, pydantic-settings, uv, pytest |
+| **AI / LLM** | OpenAI Python SDK (`client.responses.parse` / Structured Outputs), configurable via `OPENAI_MODEL` |
 
-* **Frontend**: React, TypeScript
-* **Build Tool**: Vite
-* **Package Manager**: pnpm (v12)
-* **Testing**: Vitest, React Testing Library, jsdom
+---
 
+## 🚀 Quick Start
 
-## 💡 Technical Highlights & Architecture
+### Prerequisites
+- Node.js 20+ & `pnpm`
+- Python 3.15+ & `uv`
+- OpenAI API Key *(optional if using the standalone drawing editor only)*
 
-Key engineering decisions and design considerations behind this project:
+### 1. Start Backend (`:8000`)
 
-1. **Efficient Pixel Data Encoding (`encoder.ts`)**
-   * Implemented custom encoding and decoding logic to represent canvas grid states in a compact format.
-   * Decoupled data transformation logic completely from UI components (Separation of Concerns) to improve maintainability and testability.
-2. **Strict Type Safety**
-   * Leveraged TypeScript's strict type system to prevent runtime inconsistencies across canvas coordinates and grid states.
-3. **Test-Driven Reliability**
-   * Established unit tests for core encoding logic (`encoder.test.ts`) alongside component tests simulating user interactions (`App.test.tsx`) to ensure reliable behavior and safe refactoring.
-
-
-## 🚀 Getting Started
-1. Clone repository
 ```bash
-$ git clone https://github.com/atsupi/web-pixel-art-editor
-$ cd web-pixel-art-editor
+cd backend
+uv sync
+OPENAI_API_KEY=sk-... uv run uvicorn app.main:app --reload
 ```
 
-2. Install dependencies
+> Override the target model via `OPENAI_MODEL` (e.g., `OPENAI_MODEL=gpt-4o`).
+
+### 2. Start Frontend (`:5173`)
+
+In a separate terminal at the repository root (`/api` proxies to `http://localhost:8000`):
+
 ```bash
-$ pnpm install
+pnpm install
+pnpm dev
 ```
 
-3. Run application
+Open `http://localhost:5173`. The editor works standalone even when the backend is stopped.
+
+---
+
+## 🧪 Running Tests
+
 ```bash
-$ pnpm run dev
+# Frontend tests (Vitest)
+pnpm test
+
+# Backend tests (pytest)
+cd backend && uv run pytest
 ```
 
-4. Test application
-```bash
-$ pnpm test
-```
+---
 
-5. Lint check
-```bash
-$ pnpm run lint
-```
+## 📂 Project Structure
 
-6. Build application
-```bash
-$ pnpm run build
+```text
+.
+├── src/                        # React + TypeScript frontend
+│   ├── components/             # PixelCanvas, PixelThumbnail, etc.
+│   ├── hooks/                  # usePixelHistory (Undo/Redo state)
+│   ├── utils/                  # encoder.ts (4-bit Base64), pixelArtApi.ts
+│   └── tests/                  # Vitest test suites
+├── backend/                    # FastAPI backend
+│   ├── app/
+│   │   ├── main.py             # FastAPI endpoints & Base64 normalization
+│   │   ├── schemas.py          # Pydantic I/O & Structured Outputs models
+│   │   ├── selector.py         # Bigram Few-shot retrieval & Hex decoding
+│   │   ├── storage.py          # FIFO local JSON storage
+│   │   └── config.py           # pydantic-settings configuration
+│   └── tests/                  # pytest unit tests
+└── vite.config.ts              # Vite, Vitest & /api proxy config
 ```
 
 ## License
