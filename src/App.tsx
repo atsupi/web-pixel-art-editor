@@ -7,15 +7,18 @@ import {
   encodePixels,
   decodePixels,
 } from './utils/encoder';
+import { floodFill } from './utils/floodFill';
 import { usePixelHistory } from './hooks/usePixelHistory';
 import {
+  type StoredExample,
   generatePixelArt,
   fetchExamples,
   saveExample,
   deleteExample,
-  type StoredExample,
 } from './api/pixelArtApi';
 import { PixelThumbnail } from './components/PixelThumbnail';
+
+export type EditorTool = 'pen' | 'fill' | 'eyedropper';
 
 export function App() {
   const { pixels, canUndo, canRedo, commit, undo, redo } = usePixelHistory(
@@ -26,6 +29,7 @@ export function App() {
   const draftPixelsRef = useRef<number[] | null>(null);
   const isDrawingRef = useRef<boolean>(false);
 
+  const [tool, setTool] = useState<EditorTool>('pen');
   const [palette, setPalette] = useState<string[]>(DEFAULT_PALETTE);
   const [selectedColor, setSelectedColor] = useState<number>(8);
   const [name, setName] = useState<string>('untitled_sprite');
@@ -33,36 +37,31 @@ export function App() {
   const [encoding, setEncoding] = useState<EncodingFormat>('base64');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // AI生成・Few-Shot連携用ステート
+  // AI生成 & Few-Shotストック用ステート
   const [prompt, setPrompt] = useState<string>('');
   const [fewShotCount, setFewShotCount] = useState<number>(4);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [isSavingExample, setIsSavingExample] = useState<boolean>(false);
   const [examples, setExamples] = useState<StoredExample[]>([]);
-  const [apiError, setApiError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const displayPixels = draftPixels ?? pixels;
 
   // 初回マウント時の Few-Shot 一覧取得
   useEffect(() => {
     let isCancelled = false;
-
     fetchExamples()
       .then((list) => {
-        if (!isCancelled) {
-          setExamples(list);
-        }
+        if (!isCancelled) setExamples(list);
       })
       .catch(() => {
         // バックエンド未起動時もローカルエディタ単体で動作するよう無視
       });
-
     return () => {
       isCancelled = true;
     };
   }, []);
 
-  // 登録後の再取得用ヘルパー（イベントハンドラから呼び出し）
   const reloadExamples = useCallback(async () => {
     try {
       const list = await fetchExamples();
@@ -71,8 +70,31 @@ export function App() {
       // 無視
     }
   }, []);
-  
-  const startStroke = (index: number) => {
+
+  /**
+   * キャンバス上のピクセル押下時の処理（選択中ツールに応じて分岐）
+   */
+  const handlePixelMouseDown = (index: number, e: React.MouseEvent) => {
+    // 右クリックはどのツール選択中でも即座にスポイトとして動作
+    if (e.button === 2) {
+      e.preventDefault();
+      setSelectedColor(displayPixels[index]);
+      return;
+    }
+
+    if (tool === 'eyedropper') {
+      setSelectedColor(displayPixels[index]);
+      setTool('pen'); // 色を取得したらすぐ描けるようペンに戻す
+      return;
+    }
+
+    if (tool === 'fill') {
+      const filled = floodFill(pixels, index, selectedColor);
+      commit(filled);
+      return;
+    }
+
+    // ペンツール: ストローク開始
     isDrawingRef.current = true;
     const next = [...pixels];
     next[index] = selectedColor;
@@ -81,7 +103,7 @@ export function App() {
   };
 
   const continueStroke = (index: number) => {
-    if (!isDrawingRef.current || !draftPixelsRef.current) return;
+    if (tool !== 'pen' || !isDrawingRef.current || !draftPixelsRef.current) return;
     if (draftPixelsRef.current[index] === selectedColor) return;
 
     const next = [...draftPixelsRef.current];
@@ -108,6 +130,7 @@ export function App() {
     return () => window.removeEventListener('mouseup', finishStroke);
   }, [finishStroke]);
 
+  // キーボードショートカット (Undo/Redo + ツール切替 P / G / I)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeTag = document.activeElement?.tagName.toLowerCase();
@@ -126,10 +149,27 @@ export function App() {
         }
       }
 
+      const key = e.key.toLowerCase();
       const isMod = e.ctrlKey || e.metaKey;
+
+      // 修飾キーなしの単キーショートカット（ツール切替）
+      if (!isMod && !e.altKey && !e.shiftKey) {
+        if (key === 'p') {
+          setTool('pen');
+          return;
+        }
+        if (key === 'g') {
+          setTool('fill');
+          return;
+        }
+        if (key === 'i') {
+          setTool('eyedropper');
+          return;
+        }
+      }
+
       if (!isMod) return;
 
-      const key = e.key.toLowerCase();
       if (key === 'y' || (key === 'z' && e.shiftKey)) {
         if (canRedo && !isDrawingRef.current) {
           e.preventDefault();
@@ -149,77 +189,93 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [canUndo, canRedo, undo, redo]);
 
-  // AI生成実行ハンドラ
-  const handleAiGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prompt.trim() || isGenerating) return;
-
-    setIsGenerating(true);
-    setApiError(null);
-    try {
-      const generated = await generatePixelArt(prompt.trim(), fewShotCount);
-      const decodedPixels = decodePixels(generated.data, generated.encoding);
-      setName(generated.name);
-      setComment('');
-      setPalette(generated.palette);
-      setEncoding('base64');
-      commit(decodedPixels); // Undo履歴に積むため生成前の盤面にも戻せる
-    } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'AI生成に失敗しました');
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  // 現在の盤面＋コメントをFew-Shot成功例として登録
-  const handleSaveAsFewShot = async () => {
-    if (isSavingExample) return;
-    setIsSavingExample(true);
-    setApiError(null);
-    try {
-      const payload: PixelArtData = {
-        name: name.trim() || 'untitled',
-        comment: comment.trim(),
-        width: 32,
-        height: 32,
-        palette,
-        encoding: 'base64', // Few-Shot用は常にBase64(684文字)で統一
-        data: encodePixels(pixels, 'base64'),
-      };
-      await saveExample(payload);
-      await reloadExamples();
-    } catch (err) {
-      setApiError(err instanceof Error ? err.message : 'Few-Shot登録に失敗しました');
-    } finally {
-      setIsSavingExample(false);
-    }
-  };
-
-  // ストック一覧からキャンバスへ読み込み（再編集・ベース流用用）
-  const handleLoadExampleToCanvas = (ex: StoredExample) => {
-    const decoded = decodePixels(ex.data, ex.encoding);
-    setName(ex.name);
-    setComment(ex.comment);
-    setPalette(ex.palette);
-    setEncoding(ex.encoding);
-    commit(decoded);
-  };
-
-  const handleDeleteExample = async (id: string) => {
-    try {
-      await deleteExample(id);
-      setExamples((prev) => prev.filter((item) => item.id !== id));
-    } catch (err) {
-      setApiError(err instanceof Error ? err.message : '削除に失敗しました');
-    }
-  };
-
   const handlePaletteColorChange = (index: number, newHex: string) => {
     setPalette((prev) => {
       const next = [...prev];
       next[index] = newHex.toUpperCase();
       return next;
     });
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = prompt.trim();
+    if (!trimmed || isGenerating) return;
+
+    setIsGenerating(true);
+    setStatusMessage(null);
+    try {
+      const generated = await generatePixelArt(trimmed, fewShotCount);
+      const decodedPixels = decodePixels(generated.data, generated.encoding);
+      setName(generated.name || 'ai_sprite');
+      setComment('');
+      setPalette(generated.palette);
+      setEncoding(generated.encoding);
+      commit(decodedPixels);
+      setStatusMessage({
+        type: 'ok',
+        text: `「${trimmed}」を生成しました。必要に応じてドットを手直しし、コメントを添えてFew-Shotに登録できます。`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '生成エラーが発生しました';
+      setStatusMessage({ type: 'err', text: msg });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleRegisterFewShot = async () => {
+    if (isSavingExample) return;
+    setIsSavingExample(true);
+    setStatusMessage(null);
+
+    try {
+      const payload: PixelArtData = {
+        name: name.trim() || 'untitled_sprite',
+        comment: comment.trim(),
+        width: 32,
+        height: 32,
+        palette,
+        encoding: 'base64',
+        data: encodePixels(pixels, 'base64'),
+      };
+      await saveExample(payload);
+      await reloadExamples();
+      setStatusMessage({
+        type: 'ok',
+        text: `「${payload.name}」をFew-Shot成功例に登録しました（次回生成時から自動参照されます）。`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '登録エラーが発生しました';
+      setStatusMessage({ type: 'err', text: msg });
+    } finally {
+      setIsSavingExample(false);
+    }
+  };
+
+  const handleLoadExampleToCanvas = (ex: StoredExample) => {
+    try {
+      const decoded = decodePixels(ex.data, ex.encoding);
+      setName(ex.name);
+      setComment(ex.comment);
+      setPalette(ex.palette);
+      setEncoding(ex.encoding);
+      commit(decoded);
+      setStatusMessage({ type: 'ok', text: `ストック「${ex.name}」をキャンバスに読み込みました。` });
+    } catch {
+      setStatusMessage({ type: 'err', text: 'ストックデータのデコードに失敗しました。' });
+    }
+  };
+
+  const handleDeleteExample = async (id: string, targetName: string) => {
+    try {
+      await deleteExample(id);
+      setExamples((prev) => prev.filter((item) => item.id !== id));
+      setStatusMessage({ type: 'ok', text: `「${targetName}」をストックから削除しました。` });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '削除に失敗しました';
+      setStatusMessage({ type: 'err', text: msg });
+    }
   };
 
   const handleExportJson = () => {
@@ -261,7 +317,8 @@ export function App() {
         setPalette(parsed.palette);
         setEncoding(parsed.encoding);
         commit(decodedPixels);
-      } catch {
+      } catch (err) {
+        console.error('JSONの読み込みエラー:', err);
         alert('JSONファイルの読み込みに失敗しました。フォーマットを確認してください。');
       }
     };
@@ -269,32 +326,36 @@ export function App() {
     e.target.value = '';
   };
 
-  return (
-    <div style={{ fontFamily: 'sans-serif', maxWidth: '960px', margin: '20px auto', padding: '0 16px' }}>
-      <h1>32x32 Pixel Art Editor &amp; Few-Shot Generator</h1>
+  const canvasCursor =
+    tool === 'eyedropper' ? 'copy' : tool === 'fill' ? 'cell' : 'crosshair';
 
-      {/* AI生成プロンプトバー */}
+  return (
+    <div style={{ fontFamily: 'sans-serif', maxWidth: '880px', margin: '20px auto', padding: '0 16px' }}>
+      <h1>32x32 Pixel Art Editor &amp; AI Generator</h1>
+
+      {/* プロンプト生成フォーム */}
       <form
-        onSubmit={handleAiGenerate}
+        onSubmit={handleGenerate}
         style={{
           display: 'flex',
           gap: '8px',
+          flexWrap: 'wrap',
           alignItems: 'center',
           padding: '12px',
-          backgroundColor: '#f4f6f8',
+          marginBottom: '16px',
+          backgroundColor: '#f5f7fa',
+          border: '1px solid #d0d7de',
           borderRadius: '6px',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
         }}
       >
         <input
           type="text"
-          aria-label="AI Generation Prompt"
-          placeholder="生成したいドット絵を入力 (例: 青いスライム、炎の剣)"
+          aria-label="AI Prompt"
+          placeholder="生成したいドット絵のお題を入力 (例: 赤いポーションの瓶, 炎の剣)"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           disabled={isGenerating}
-          style={{ flex: 1, minWidth: '240px', padding: '8px' }}
+          style={{ flex: 1, minWidth: '240px', padding: '8px 10px', fontSize: '14px' }}
         />
         <label style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '4px' }}>
           Few-Shot件数:
@@ -304,54 +365,69 @@ export function App() {
             disabled={isGenerating}
             style={{ padding: '6px' }}
           >
-            {[0, 2, 3, 4, 5, 8].map((n) => (
-              <option key={n} value={n}>{n}件</option>
+            {[0, 1, 2, 3, 4, 5, 6, 8].map((n) => (
+              <option key={n} value={n}>
+                {n}件
+              </option>
             ))}
           </select>
         </label>
         <button
           type="submit"
           disabled={isGenerating || !prompt.trim()}
-          style={{ padding: '8px 16px', fontWeight: 'bold', cursor: 'pointer' }}
+          style={{
+            padding: '8px 18px',
+            fontWeight: 'bold',
+            backgroundColor: isGenerating ? '#8c959f' : '#0969da',
+            color: '#fff',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: isGenerating ? 'wait' : 'pointer',
+          }}
         >
           {isGenerating ? '生成中...' : 'AIで生成'}
         </button>
       </form>
 
-      {apiError && (
+      {/* ステータスメッセージ */}
+      {statusMessage && (
         <div
-          role="alert"
+          role="status"
           style={{
             padding: '8px 12px',
             marginBottom: '16px',
-            backgroundColor: '#fee2e2',
-            color: '#991b1b',
             borderRadius: '4px',
+            fontSize: '13px',
+            backgroundColor: statusMessage.type === 'ok' ? '#dafbe1' : '#ffebe9',
+            border: `1px solid ${statusMessage.type === 'ok' ? '#4ac26b' : '#ff8182'}`,
+            color: statusMessage.type === 'ok' ? '#116329' : '#cf222e',
           }}
         >
-          {apiError}
+          {statusMessage.text}
         </div>
       )}
 
+      {/* メインエディタ領域 */}
       <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
         {/* 32x32 キャンバス */}
         <div
           role="grid"
           aria-label="Pixel Canvas"
+          onContextMenu={(e) => e.preventDefault()}
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(32, 14px)',
             gridTemplateRows: 'repeat(32, 14px)',
             border: '2px solid #333',
             userSelect: 'none',
-            cursor: 'crosshair',
+            cursor: canvasCursor,
           }}
         >
           {displayPixels.map((colorIdx, idx) => (
             <div
               key={idx}
               data-testid={`pixel-${idx}`}
-              onMouseDown={() => startStroke(idx)}
+              onMouseDown={(e) => handlePixelMouseDown(idx, e)}
               onMouseEnter={() => continueStroke(idx)}
               style={{
                 width: '14px',
@@ -366,9 +442,43 @@ export function App() {
 
         {/* コントロールパネル */}
         <div style={{ flex: 1, minWidth: '280px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* 描画ツール選択バー */}
+          <div>
+            <span style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px' }}>Tools</span>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {(
+                [
+                  { id: 'pen', label: 'ペン (P)' },
+                  { id: 'fill', label: '塗りつぶし (G)' },
+                  { id: 'eyedropper', label: 'スポイト (I)' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={tool === item.id}
+                  onClick={() => setTool(item.id)}
+                  style={{
+                    flex: 1,
+                    padding: '6px 8px',
+                    fontSize: '13px',
+                    fontWeight: tool === item.id ? 'bold' : 'normal',
+                    backgroundColor: tool === item.id ? '#24292f' : '#f6f8fa',
+                    color: tool === item.id ? '#fff' : '#24292f',
+                    border: '1px solid #d0d7de',
+                    borderRadius: '4px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* 16色パレット */}
           <div>
-            <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontWeight: 'bold', marginBottom: '8px' }}>
               16-Color Palette (Index: {selectedColor})
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '6px' }}>
@@ -401,48 +511,50 @@ export function App() {
 
           {/* メタデータ入力 */}
           <div>
-            <label htmlFor="sprite-name" style={{ display: 'block', fontWeight: 'bold' }}>Name</label>
+            <label htmlFor="sprite-name" style={{ display: 'block', fontWeight: 'bold' }}>
+              Name
+            </label>
             <input
               id="sprite-name"
               type="text"
-              maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              maxLength={100}
               style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
             />
           </div>
 
           <div>
             <label htmlFor="sprite-comment" style={{ display: 'block', fontWeight: 'bold' }}>
-              Comment / Few-Shot 評価ポイント ({comment.length}/150)
+              Comment / 成功ポイント ({comment.length}/150)
             </label>
             <textarea
               id="sprite-comment"
               rows={2}
-              maxLength={150}
-              placeholder="例: 輪郭線がくっきりしていて、左上のハイライト表現が良い"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
+              maxLength={150}
+              placeholder="例: 輪郭線がくっきりしていて配色のコントラストが良い"
               style={{ width: '100%', padding: '6px', boxSizing: 'border-box' }}
             />
           </div>
 
-          {/* Few-Shot 成功例登録ボタン */}
+          {/* Few-Shot 登録ボタン */}
           <button
             type="button"
-            onClick={handleSaveAsFewShot}
+            onClick={handleRegisterFewShot}
             disabled={isSavingExample}
             style={{
               padding: '10px 16px',
-              backgroundColor: '#0f766e',
+              fontWeight: 'bold',
+              backgroundColor: '#1a7f37',
               color: '#fff',
               border: 'none',
               borderRadius: '4px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
+              cursor: isSavingExample ? 'wait' : 'pointer',
             }}
           >
-            {isSavingExample ? '登録中...' : '★ 成功例として Few-Shot に登録'}
+            {isSavingExample ? '登録中...' : '★ 成功例としてFew-Shotに登録'}
           </button>
 
           {/* Undo / Redo */}
@@ -455,9 +567,9 @@ export function App() {
             </button>
           </div>
 
-          {/* エンコード形式 & ローカルJSON入出力 */}
+          {/* エンコード形式選択 */}
           <div>
-            <span style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px' }}>Local JSON Encoding</span>
+            <span style={{ display: 'block', fontWeight: 'bold', marginBottom: '4px' }}>Pixel Encoding</span>
             <label style={{ marginRight: '16px' }}>
               <input
                 type="radio"
@@ -480,17 +592,18 @@ export function App() {
             </label>
           </div>
 
+          {/* ローカルJSON入出力・クリア */}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button type="button" onClick={handleExportJson} style={{ padding: '6px 12px' }}>
+            <button type="button" onClick={handleExportJson} style={{ padding: '8px 14px' }}>
               Export JSON
             </button>
-            <button type="button" onClick={() => fileInputRef.current?.click()} style={{ padding: '6px 12px' }}>
+            <button type="button" onClick={() => fileInputRef.current?.click()} style={{ padding: '8px 14px' }}>
               Import JSON
             </button>
             <button
               type="button"
               onClick={() => commit(Array(1024).fill(0))}
-              style={{ padding: '6px 12px', marginLeft: 'auto' }}
+              style={{ padding: '8px 14px', marginLeft: 'auto' }}
             >
               Clear
             </button>
@@ -506,13 +619,15 @@ export function App() {
       </div>
 
       {/* 登録済み Few-Shot ストック一覧 */}
-      <section style={{ marginTop: '32px', borderTop: '1px solid #ddd', paddingTop: '16px' }}>
+      <hr style={{ margin: '28px 0 20px', border: 'none', borderTop: '1px solid #d0d7de' }} />
+      <section aria-label="Few-Shot Examples Stock">
         <h2 style={{ fontSize: '18px', marginBottom: '12px' }}>
-          登録済み Few-Shot 成功例ストック ({examples.length} / 100件)
+          登録済み Few-Shot ストック ({examples.length} / 100件)
         </h2>
+
         {examples.length === 0 ? (
-          <p style={{ color: '#666', fontSize: '14px' }}>
-            まだ成功例がありません。ドット絵を作成・生成し、コメントを添えて「★ 成功例として Few-Shot に登録」を押すと次回の生成に反映されます。
+          <p style={{ color: '#57606a', fontSize: '14px' }}>
+            まだ成功例が登録されていません。生成または手描きした作品にコメントを付けて「★ 成功例としてFew-Shotに登録」を押すとここに蓄積されます。
           </p>
         ) : (
           <div
@@ -529,31 +644,54 @@ export function App() {
                   display: 'flex',
                   gap: '10px',
                   padding: '10px',
-                  border: '1px solid #ccc',
+                  border: '1px solid #d0d7de',
                   borderRadius: '6px',
-                  alignItems: 'center',
+                  backgroundColor: '#fff',
+                  alignItems: 'flex-start',
                 }}
               >
                 <PixelThumbnail data={ex.data} encoding={ex.encoding} palette={ex.palette} size={64} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 'bold', fontSize: '14px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div
+                    style={{
+                      fontWeight: 'bold',
+                      fontSize: '14px',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                    title={ex.name}
+                  >
                     {ex.name}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#555', marginTop: '4px', wordBreak: 'break-word' }}>
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      color: '#57606a',
+                      marginTop: '4px',
+                      minHeight: '32px',
+                      wordBreak: 'break-word',
+                    }}
+                  >
                     {ex.comment || '（コメントなし）'}
                   </div>
                   <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
                     <button
                       type="button"
                       onClick={() => handleLoadExampleToCanvas(ex)}
-                      style={{ fontSize: '11px', padding: '2px 8px' }}
+                      style={{ fontSize: '11px', padding: '3px 8px', cursor: 'pointer' }}
                     >
-                      キャンバスに読込
+                      読込
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteExample(ex.id)}
-                      style={{ fontSize: '11px', padding: '2px 8px', color: '#b91c1c' }}
+                      onClick={() => handleDeleteExample(ex.id, ex.name)}
+                      style={{
+                        fontSize: '11px',
+                        padding: '3px 8px',
+                        color: '#cf222e',
+                        cursor: 'pointer',
+                      }}
                     >
                       削除
                     </button>

@@ -89,4 +89,47 @@ describe('Pixel Art Editor UI & Shortcuts', () => {
     fireEvent.keyDown(commentTextarea, { key: 'z', ctrlKey: true });
     expect(p4).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
   });
+
+  it('fills contiguous area with Fill tool and supports Undo', () => {
+    render(<App />);
+    // 塗りつぶしツールを選択
+    const fillBtn = screen.getByRole('button', { name: /塗りつぶし/i });
+    fireEvent.click(fillBtn);
+    expect(fillBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // 初期状態（全マスIndex 0）の左上をクリックして全体をIndex 8で塗りつぶし
+    const p0 = screen.getByTestId('pixel-0');
+    const p1023 = screen.getByTestId('pixel-1023');
+    fireEvent.mouseDown(p0);
+
+    expect(p0).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
+    expect(p1023).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
+
+    // Undo で一括で元の黒(Index 0)に戻ること
+    fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
+    expect(p0).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[0] });
+    expect(p1023).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[0] });
+  });
+
+  it('picks color index with Eyedropper tool and switches back to Pen', () => {
+    render(<App />);
+    // パレットIndex 11(緑)を選択して pixel-20 に描画
+    fireEvent.click(screen.getByRole('button', { name: 'Select color 11' }));
+    const p20 = screen.getByTestId('pixel-20');
+    fireEvent.mouseDown(p20);
+    fireEvent.mouseUp(window);
+
+    // 別の色(Index 8)を選択し直す
+    fireEvent.click(screen.getByRole('button', { name: 'Select color 8' }));
+    expect(screen.getByText(/Index: 8/)).toBeInTheDocument();
+
+    // スポイトツールを選択して pixel-20 をクリック -> Index 11 を取得しペンに戻る
+    const eyedropperBtn = screen.getByRole('button', { name: /スポイト/i });
+    fireEvent.click(eyedropperBtn);
+    fireEvent.mouseDown(p20);
+
+    expect(screen.getByText(/Index: 11/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ペン/i })).toHaveAttribute('aria-pressed', 'true');
+  });
+
 });
