@@ -34,4 +34,4 @@ __pycache__/
 .sample/
 
 # examples database
-backend/data/examples.json
+backend/data/*
