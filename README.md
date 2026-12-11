@@ -5,7 +5,7 @@ A 32×32 (1,024-pixel), 16-color pixel art editor with a **Few-shot & Human-in-t
 ## 📚 Technical Articles (Zenn - Japanese)
 
 - **Part 1 (Frontend Architecture, 4-bit Bit-Packing & Testing)**: [React+TSで学ぶドット絵エディタの設計とテスト](https://zenn.dev/atsupi/articles/bc72aaa4efcbb2)
-- **Part 2 (FastAPI + LLM Pipeline, Few-shot Retrieval & HiTL Loop)**: [FastAPI + GPT 6 Luna で作る Few-shot × HiTL 型 AIドット絵生成パイプラインの設計](https://zenn.dev/atsupi/articles/aee753f07fa484)
+- **Part 2 (FastAPI + LLM Pipeline, Few-shot Retrieval & HiTL Loop)**: [FastAPI + OpenAI Responses API で作る Few-shot × HiTL 型 AIドット絵生成パイプラインの設計](https://zenn.dev/atsupi/articles/aee753f07fa484)
 
 ---
 
@@ -81,13 +81,36 @@ flowchart TD
 
 ### 1. Start Backend (`:8000`)
 
-```bash
-cd backend
-uv sync
-OPENAI_API_KEY=sk-... uv run uvicorn app.main:app --reload
-```
+1. Navigate to the `backend` directory and install dependencies:
 
-> Override the target model via `OPENAI_MODEL` (e.g., `OPENAI_MODEL=gpt-4o`).
+   ```bash
+   cd backend
+   uv sync
+   ```
+
+2. Copy the sample file to create your `.env` file:
+
+   ```bash
+   cp .env.sample .env
+   ```
+
+3. Open the `.env` file and set your OpenAI API key:
+
+   ```env
+   OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   OPENAI_MODEL=gpt-6-luna
+   ```
+
+   > **⚠️ Warning**
+   > Never commit the `.env` file to Git as it contains sensitive information (it is already excluded via `.gitignore`).
+
+4. Start the server:
+
+   ```bash
+   uv run uvicorn app.main:app --reload
+   ```
+
+   > **Tip:** You can also pass environment variables inline without a `.env` file (e.g., `OPENAI_API_KEY=sk-... OPENAI_MODEL=gpt-4o uv run uvicorn app.main:app --reload`).
 
 ### 2. Start Frontend (`:5173`)
 
@@ -119,9 +142,11 @@ cd backend && uv run pytest
 ```text
 .
 ├── src/                        # React + TypeScript frontend
-│   ├── components/             # PixelCanvas, PixelThumbnail, etc.
+│   ├── App.tsx                 # Main editor grid, drag state & shortcuts
+│   ├── api/                    # pixelArtApi
+│   ├── components/             # PixelThumbnail, etc.
 │   ├── hooks/                  # usePixelHistory (Undo/Redo state)
-│   ├── utils/                  # encoder.ts (4-bit Base64), pixelArtApi.ts
+│   ├── utils/                  # encoder.ts (4-bit Base64), floodFill.ts
 │   └── tests/                  # Vitest test suites
 ├── backend/                    # FastAPI backend
 │   ├── app/
