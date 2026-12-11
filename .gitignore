@@ -29,6 +29,7 @@ __pycache__/
 
 # Environment variables
 .env
+!.env.sample
 
 # Local sample files
 .sample/
