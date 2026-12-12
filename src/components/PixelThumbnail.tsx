@@ -1,12 +1,27 @@
-// src/components/PixelThumbnail.tsx
 import { useEffect, useRef } from 'react';
 import { decodePixels, type EncodingFormat } from '../utils/encoder';
+
+const GRID_SIZE = 32;
+const TOTAL_PIXELS = GRID_SIZE * GRID_SIZE;
+const FALLBACK_COLOR = '#000000';
 
 interface PixelThumbnailProps {
   data: string;
   encoding: EncodingFormat;
-  palette: string[];
+  palette: readonly string[];
   size?: number;
+}
+
+function resolvePixelColor(
+  pixels: readonly number[],
+  palette: readonly string[],
+  index: number,
+): string {
+  const colorIndex = pixels[index];
+  if (colorIndex === undefined) {
+    return FALLBACK_COLOR;
+  }
+  return palette[colorIndex] ?? FALLBACK_COLOR;
 }
 
 export function PixelThumbnail({
@@ -25,23 +40,24 @@ export function PixelThumbnail({
 
     try {
       const pixels = decodePixels(data, encoding);
-      for (let i = 0; i < 1024; i++) {
-        const x = i % 32;
-        const y = Math.floor(i / 32);
-        ctx.fillStyle = palette[pixels[i]] || '#000000';
+      const count = Math.min(pixels.length, TOTAL_PIXELS);
+      for (let i = 0; i < count; i++) {
+        const x = i % GRID_SIZE;
+        const y = Math.floor(i / GRID_SIZE);
+        ctx.fillStyle = resolvePixelColor(pixels, palette, i);
         ctx.fillRect(x, y, 1, 1);
       }
     } catch {
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillStyle = FALLBACK_COLOR;
+      ctx.fillRect(0, 0, GRID_SIZE, GRID_SIZE);
     }
   }, [data, encoding, palette]);
 
   return (
     <canvas
       ref={canvasRef}
-      width={32}
-      height={32}
+      width={GRID_SIZE}
+      height={GRID_SIZE}
       style={{
         width: `${size}px`,
         height: `${size}px`,
