@@ -6,7 +6,7 @@ import {
   PIXEL_COUNT,
   parsePixelArtJson,
   serializePixelArtJson,
-} from "./pixelFileFormat";
+} from "../utils/pixelFileFormat";
 
 function createSamplePixels(): number[] {
   return Array.from({ length: PIXEL_COUNT }, (_, i) => i % PALETTE_SIZE);
