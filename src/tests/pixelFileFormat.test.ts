@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PALETTE, encodePixels } from "./encoder";
+import { DEFAULT_PALETTE, encodePixels } from "./utils/encoder";
 import {
   GRID_SIZE,
   PALETTE_SIZE,
