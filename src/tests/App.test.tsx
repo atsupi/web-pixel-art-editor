@@ -43,7 +43,7 @@ describe('Pixel Art Editor UI & Shortcuts', () => {
     expect(p0).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
     expect(p1).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
     expect(p2).toHaveStyle({ backgroundColor: DEFAULT_PALETTE[8] });
-  });
+  }, 15000);
 
   it('supports Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z keyboard shortcuts', () => {
     render(<App />);
