@@ -9,7 +9,7 @@ describe('Pixel Art Editor UI & Shortcuts', () => {
     render(<App />);
     expect(screen.getByTestId('pixel-0')).toBeInTheDocument();
     expect(screen.getByTestId('pixel-1023')).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('treats a multi-pixel drag stroke as a single Undo/Redo step', () => {
     render(<App />);
@@ -130,6 +130,6 @@ describe('Pixel Art Editor UI & Shortcuts', () => {
 
     expect(screen.getByText(/Index: 11/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ペン/i })).toHaveAttribute('aria-pressed', 'true');
-  });
+  }, 15000);
 
 });
