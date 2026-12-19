@@ -29,10 +29,26 @@ __pycache__/
 
 # Environment variables
 .env
+.env.*
+**/.env
+**/.env.*
 !.env.sample
+!**/.env.sample
 
 # Local sample files
 .sample/
 
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
 # examples database
 backend/data/*
+!backend/data/.gitkeep
+
+# local certificates
+*.crt
+*.pem
