@@ -9,6 +9,9 @@ from app.config import get_settings
 from app.schemas import GenerateRequest, GeneratedPixelArt, PixelArtData, StoredExample
 from app.storage import ExampleStorage, get_storage
 from app.selector import build_generation_input, symbol_rows_to_base64
+import os
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 
 app = FastAPI(title="Pixel Art Few-Shot Generator API")
 
@@ -94,3 +97,9 @@ def generate_pixel_art(req: GenerateRequest, storage: StorageDep):
         encoding="base64",
         data=symbol_rows_to_base64(parsed.rows),
     )
+
+static_dir_env = os.getenv("STATIC_DIR", "").strip()
+if static_dir_env:
+    static_dir = Path(static_dir_env)
+    if static_dir.is_dir():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
