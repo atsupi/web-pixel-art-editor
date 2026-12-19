@@ -17,6 +17,8 @@ import {
   deleteExample,
 } from './api/pixelArtApi';
 import { PixelThumbnail } from './components/PixelThumbnail';
+import { FileToolbar } from "./components/FileToolbar";
+import type { ParsedPixelArt } from "./utils/pixelFileFormat";
 
 export type EditorTool = 'pen' | 'fill' | 'eyedropper';
 
@@ -35,7 +37,6 @@ export function App() {
   const [name, setName] = useState<string>('untitled_sprite');
   const [comment, setComment] = useState<string>('');
   const [encoding, setEncoding] = useState<EncodingFormat>('base64');
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // AI生成 & Few-Shotストック用ステート
   const [prompt, setPrompt] = useState<string>('');
@@ -278,52 +279,16 @@ export function App() {
     }
   };
 
-  const handleExportJson = () => {
-    const payload: PixelArtData = {
-      name: name.trim() || 'untitled',
-      comment,
-      width: 32,
-      height: 32,
-      palette,
-      encoding,
-      data: encodePixels(pixels, encoding),
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
+  const handleFileImport = (parsed: ParsedPixelArt) => {
+    setName(parsed.meta.name);
+    setComment(parsed.meta.comment);
+    setPalette(parsed.meta.palette);
+    setEncoding(parsed.meta.encoding);
+    commit(parsed.pixels);
+    setStatusMessage({
+      type: 'ok',
+      text: `「${parsed.meta.name || 'pixel-art'}」を読み込みました。`,
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${payload.name}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const parsed = JSON.parse(event.target?.result as string) as PixelArtData;
-        if (parsed.width !== 32 || parsed.height !== 32 || !Array.isArray(parsed.palette)) {
-          throw new Error('Invalid format');
-        }
-        const decodedPixels = decodePixels(parsed.data, parsed.encoding);
-        setName(parsed.name || '');
-        setComment(parsed.comment || '');
-        setPalette(parsed.palette);
-        setEncoding(parsed.encoding);
-        commit(decodedPixels);
-      } catch (err) {
-        console.error('JSONの読み込みエラー:', err);
-        alert('JSONファイルの読み込みに失敗しました。フォーマットを確認してください。');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
   };
 
   const canvasCursor =
@@ -592,14 +557,17 @@ export function App() {
             </label>
           </div>
 
-          {/* ローカルJSON入出力・クリア */}
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button type="button" onClick={handleExportJson} style={{ padding: '8px 14px' }}>
-              Export JSON
-            </button>
-            <button type="button" onClick={() => fileInputRef.current?.click()} style={{ padding: '8px 14px' }}>
-              Import JSON
-            </button>
+                    {/* ローカルファイル入出力・クリア */}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <FileToolbar
+              name={name}
+              comment={comment}
+              palette={palette}
+              pixels={pixels}
+              encoding={encoding}
+              onImport={handleFileImport}
+              onError={(msg) => setStatusMessage({ type: 'err', text: msg })}
+            />
             <button
               type="button"
               onClick={() => commit(Array(1024).fill(0))}
@@ -607,13 +575,6 @@ export function App() {
             >
               Clear
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleImportJson}
-              style={{ display: 'none' }}
-            />
           </div>
         </div>
       </div>
