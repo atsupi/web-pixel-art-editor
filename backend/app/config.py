@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     max_few_shot_count: int = 8
 
     storage_file: Path = Path("data/examples.json")
+    data_bucket_name: str | None = None
+    data_s3_prefix: str = "pixel-art"
+
     allowed_origins: list[str] = ["http://localhost:5173"]
 
     model_config = SettingsConfigDict(
