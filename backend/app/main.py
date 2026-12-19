@@ -1,11 +1,13 @@
 # backend/app/main.py
 import base64
-from fastapi import FastAPI, HTTPException
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 from app.config import get_settings
 from app.schemas import GenerateRequest, GeneratedPixelArt, PixelArtData, StoredExample
-from app.storage import storage
+from app.storage import ExampleStorage, get_storage
 from app.selector import build_generation_input, symbol_rows_to_base64
 
 app = FastAPI(title="Pixel Art Few-Shot Generator API")
@@ -46,26 +48,25 @@ def rows_to_base64(rows: list[str]) -> str:
         buf[i] = (high << 4) | low
     return base64.b64encode(bytes(buf)).decode("ascii")
 
+StorageDep = Annotated[ExampleStorage, Depends(get_storage)]
+
 @app.get("/api/examples", response_model=list[StoredExample])
-def get_examples():
+def get_examples(storage: StorageDep):
     # 新しい順で返す
     return list(reversed(storage.list_all()))
 
-
 @app.post("/api/examples", response_model=StoredExample)
-def create_example(payload: PixelArtData):
+def create_example(payload: PixelArtData, storage: StorageDep):
     return storage.add_fifo(payload)
 
-
 @app.delete("/api/examples/{example_id}")
-def delete_example(example_id: str):
+def delete_example(example_id: str, storage: StorageDep):
     if not storage.delete(example_id):
         raise HTTPException(status_code=404, detail="Example not found")
     return {"deleted": True}
 
-
 @app.post("/api/generate", response_model=PixelArtData)
-def generate_pixel_art(req: GenerateRequest):
+def generate_pixel_art(req: GenerateRequest, storage: StorageDep):
     examples = storage.list_all()
     input_items = build_generation_input(req.prompt, examples, req.few_shot_count)
 
