@@ -1,0 +1,31 @@
+# Git / IDE
+.git
+.gitignore
+.vscode
+.idea
+
+# Infrastructure & Docs
+infra
+.github
+docs
+*.md
+
+# Frontend (root)
+node_modules
+dist
+.vite
+coverage
+
+# Backend
+backend/.venv
+backend/__pycache__
+backend/**/__pycache__
+backend/.pytest_cache
+backend/.ruff_cache
+backend/data
+
+# Environment & Secrets
+.env
+.env.*
+**/.env
+**/.env.*
