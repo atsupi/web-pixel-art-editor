@@ -6,7 +6,7 @@ FROM node:22-slim AS frontend-builder
 RUN npm install -g pnpm@10.34.10 --fetch-timeout=300000
 
 WORKDIR /app/frontend
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --fetch-timeout=300000
 
 COPY index.html vite.config.* tsconfig*.json ./
