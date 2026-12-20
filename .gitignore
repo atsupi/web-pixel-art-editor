@@ -52,3 +52,7 @@ backend/data/*
 # local certificates
 *.crt
 *.pem
+
+# AWS CDK
+infra/cdk.out/
+infra/node_modules/
