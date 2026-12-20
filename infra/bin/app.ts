@@ -18,4 +18,4 @@ const appStack = new AppStack(app, "PixelArtAppStack", {
   openAiApiKeyParamName: "/web-pixel-art-editor/OPENAI_API_KEY",
 });
 
-appStack.addDependency(dataStack);
+appStack.addStackDependency(dataStack);

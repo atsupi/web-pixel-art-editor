@@ -9,7 +9,9 @@ describe("PixelArt Stacks", () => {
   beforeEach(() => {
     // テスト時にローカルの Docker アセット解決をスキップ
     vi.spyOn(ecs.ContainerImage, "fromAsset").mockReturnValue(
-      ecs.ContainerImage.fromRegistry("public.ecr.aws/docker/library/python:3.12-slim"),
+      ecs.ContainerImage.fromRegistry(
+        "public.ecr.aws/docker/library/python:3.12-slim",
+      ) as unknown as ecs.AssetImage,
     );
   });
 

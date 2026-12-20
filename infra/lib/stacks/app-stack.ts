@@ -67,6 +67,8 @@ export class AppStack extends cdk.Stack {
           publicLoadBalancer: true,
           assignPublicIp: true, // NAT-free のため Public IP を付与して ECR/OpenAI/S3 へ疎通
           taskSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+          circuitBreaker: { rollback: true },
+          minHealthyPercent: 100,
           runtimePlatform: {
             cpuArchitecture: ecs.CpuArchitecture.ARM64,
             operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
