@@ -1,0 +1,22 @@
+{
+    "name": "web-pixel-art-editor-infra",
+    "version": "0.1.0",
+    "private": "true",
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "cdk": "cdk",
+        "synth": "cdk synth"
+    },
+    "dependencies": {
+        "aws-cdk-lib": "^2.180.0",
+        "constructs": "^10.4.2"
+    },
+    "devDependencies": {
+        "@types/node": "^26.6.12",
+        "aws-cdk": "^2.1151.0",
+        "tsx": "^4.23.16",
+        "typescript": "^7.1.2",
+        "vitest": "^5.1.2"
+    }
+}
