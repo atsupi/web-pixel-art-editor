@@ -1,0 +1,63 @@
+name: Infra Deploy / Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "実行する操作（通常は deploy-app / destroy-app を使用）"
+        required: true
+        type: choice
+        default: "deploy-app"
+        options:
+          - deploy-app
+          - destroy-app
+          - deploy-data
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  cdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-1
+
+      - name: Set up QEMU (for ARM64 Docker build)
+        if: inputs.action == 'deploy-app'
+        uses: docker/setup-qemu-action@v3
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: infra/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy DataStack (S3)
+        if: inputs.action == 'deploy-data'
+        run: pnpm exec cdk deploy PixelArtDataStack --require-approval never
+
+      - name: Deploy AppStack (ARM64 Fargate + ALB)
+        if: inputs.action == 'deploy-app'
+        run: pnpm exec cdk deploy PixelArtAppStack --require-approval never
+
+      - name: Destroy AppStack (Keep DataStack S3)
+        if: inputs.action == 'destroy-app'
+        run: pnpm exec cdk destroy PixelArtAppStack --force
