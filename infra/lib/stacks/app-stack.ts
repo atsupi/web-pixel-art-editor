@@ -89,6 +89,7 @@ export class AppStack extends cdk.Stack {
             }),
           },
           healthCheckGracePeriod: cdk.Duration.seconds(60),
+          idleTimeout: cdk.Duration.seconds(180),
         },
       );
 

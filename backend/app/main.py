@@ -78,9 +78,10 @@ def generate_pixel_art(req: GenerateRequest, storage: StorageDep):
             model=get_settings().openai_model,
             input=input_items,
             text_format=GeneratedPixelArt,
-            reasoning={"effort": "high"},
-            max_output_tokens=16384,
+            reasoning={"effort": "medium"},  # "high" から引き下げて推論トークン消費を抑制
+            max_output_tokens=32768,
         )
+
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"OpenAI API error: {e}")
 
