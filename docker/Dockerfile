@@ -47,7 +47,8 @@ COPY --from=frontend-builder --chown=app:app /app/frontend/dist /app/frontend/di
 # ストレージ用ディレクトリの作成と権限付与
 RUN mkdir -p /app/backend/data && chown -R app:app /app/backend/data
 
-ENV PATH="/app/backend/.venv/bin:$PATH"
+ENV PATH="/app/backend/.venv/bin:$PATH" \
+    STATIC_DIR="/app/frontend/dist"
 
 USER app
 
