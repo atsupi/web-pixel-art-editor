@@ -6,6 +6,14 @@ A 32×32 (1,024-pixel), 16-color pixel art editor with a **Few-shot & Human-in-t
 
 - **Part 1 (Frontend Architecture, 4-bit Bit-Packing & Testing)**: [React+TSで学ぶドット絵エディタの設計とテスト](https://zenn.dev/atsupi/articles/bc72aaa4efcbb2)
 - **Part 2 (FastAPI + LLM Pipeline, Few-shot Retrieval & HiTL Loop)**: [FastAPI + OpenAI Responses API で作る Few-shot × HiTL 型 AIドット絵生成パイプラインの設計](https://zenn.dev/atsupi/articles/aee753f07fa484)
+- **Part 3 (Feature Expansion & Vitest testing)**
+  - [React+TSドット絵エディタの拡張設計：塗りつぶし・スポイトとVitest](https://zenn.dev/atsupi/articles/web-pixel-art-editor-v3)
+- **Part 4 (ECS Fargate ondemand, CDK stack & OIDC)**
+  - [個人開発Fargateを「止められる」設計にする ― CDKスタック分離とOIDC運用](https://zenn.dev/atsupi/articles/aae040466c214b)
+
+#### Related Article (Fundamental Structure)
+
+- [AWS CDKで始めるECS Fargateフルスタック構成](https://zenn.dev/atsupi/articles/fd116194f92631)（Basic deployment procedures of VPC / ECS / ALB）
 
 ---
 
@@ -158,6 +166,22 @@ cd backend && uv run pytest
 │   └── tests/                  # pytest unit tests
 └── vite.config.ts              # Vite, Vitest & /api proxy config
 ```
+
+## ☁️ Infrastructure Architecture (On-Demand ECS Fargate)
+
+This architecture keeps hourly-billed resources stopped by default and allows them to be spun up via GitHub Actions only when needed.
+
+- **Stack Separation (AWS CDK / `infra/`)**
+  - `PixelArtDataStack`: Persistent S3 bucket (`RemovalPolicy.RETAIN` / versioning enabled / noncurrent versions automatically expired after 30 days)
+  - `PixelArtAppStack`: Public subnets only (0 NAT Gateways), ALB, and ECS Fargate (ARM64 / `OPENAI_API_KEY` injected from SSM Parameter Store)
+- **Storage Abstraction & Single-Container Setup**
+  - `backend/app/storage.py`: Switches between local JSON and S3 via `JsonBlobStore` (Python `Protocol`) depending on whether `DATA_BUCKET_NAME` is set (tests run with `FakeS3Client` without AWS credentials)
+  - `docker/Dockerfile`: 3-stage build serving the Vite build output through FastAPI's `StaticFiles` (runs as a non-root user)
+- **Quality Verification & Power-Switch Operations**
+  - `infra/test/stacks.test.ts`: Verifies `NAT Gateway = 0`, `ARM64`, `RETAIN`, and IAM permissions with Vitest
+  - `.github/workflows/infra-deploy.yml`: Starts and stops the environment from the browser using OIDC authentication and `workflow_dispatch` (`deploy-app` / `destroy-app` / `deploy-data`)
+
+> For detailed design rationale and pitfalls (such as `STATIC_DIR` and `Path("")` handling), see Part 4 of the Zenn article series.
 
 ## License
 MIT License
